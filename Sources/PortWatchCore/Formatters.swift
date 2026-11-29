@@ -157,6 +157,35 @@ public enum Formatters {
         return value >= 1000 ? String(format: "%.1f TB", value / 1000) : String(format: "%.0f GB", value)
     }
 
+    /// The confirmation body for "Clean worktrees…": every path that would go, then what stays
+    /// and why, so nothing is deleted on the strength of a count alone.
+    public static func worktreeCleanSummary(_ plan: WorktreeCleanPlan, home: String = NSHomeDirectory()) -> String {
+        func short(_ path: String) -> String {
+            path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+        }
+        var lines: [String] = []
+        if !plan.remove.isEmpty {
+            lines.append("Worktrees (\(plan.remove.count)):")
+            lines += plan.remove.map { "  " + short($0.path) }
+        }
+        if !plan.prune.isEmpty {
+            lines.append("Already gone, prune (\(plan.prune.count)):")
+            lines += plan.prune.map { "  " + short($0.path) }
+        }
+        if !plan.orphans.isEmpty {
+            lines.append("Orphan DerivedData (\(plan.orphans.count), \(memory(plan.orphanBytes))):")
+            lines += plan.orphans.map { "  \(($0.folder as NSString).lastPathComponent)  \(memory($0.bytes))" }
+        }
+        var kept: [String] = []
+        if !plan.busy.isEmpty { kept.append("\(plan.busy.count) in use by a running process") }
+        let reasons = Dictionary(grouping: plan.kept, by: \.status)
+        for status in [WorktreeEntry.Status.dirty, .unpushed, .locked] {
+            if let n = reasons[status]?.count { kept.append("\(n) \(status.rawValue.lowercased())") }
+        }
+        if !kept.isEmpty { lines.append("\nKept: " + kept.joined(separator: ", ") + ".") }
+        return lines.joined(separator: "\n")
+    }
+
     /// Milliwatts as watts with one decimal: 7695 → `7.7 W`.
     public static func watts(milliwatts: Int) -> String {
         String(format: "%.1f W", Double(milliwatts) / 1000)

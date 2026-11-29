@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let updateSource = SelfUpdate.bundledSourcePath
     private var updateState: UpdateState = .unavailable
+    private var worktreeCleanState: WorktreeCleanState = .idle
     private var updateTimer: Timer?
     private var updateProcess: Process?
 
@@ -79,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             recent: store.recentlyStopped(excluding: servers),
             swap: SystemMemory.swapUsage(),
             disk: SystemDisk.usage(),
+            worktreeClean: WorktreeCleaner.scriptsDirectory() == nil ? nil : worktreeCleanState,
             power: SystemPower.reading(),
             tmuxAvailable: ServerActions.tmuxPath != nil,
             launchAtLogin: launchAtLoginState(),
@@ -121,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.refresh()
             },
             refresh: { [weak self] in self?.refresh() },
+            cleanWorktrees: { [weak self] in self?.cleanWorktrees() },
             checkForUpdate: { [weak self] in self?.checkForUpdate() },
             installUpdate: { [weak self] in self?.installUpdate() },
             toggleLaunchAtLogin: { [weak self] in self?.toggleLaunchAtLogin() },
@@ -190,6 +193,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
+    }
+
+    // MARK: - Cleaning worktrees
+
+    /// Scan in the background (it runs `git status` in every worktree), ask with the full list,
+    /// then delete in the background and report what was freed.
+    private func cleanWorktrees() {
+        guard worktreeCleanState == .idle, let scripts = WorktreeCleaner.scriptsDirectory() else { return }
+        worktreeCleanState = .busy("Scanning worktrees…")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let plan = WorktreeCleaner.scan(scripts: scripts)
+            DispatchQueue.main.async { [weak self] in self?.confirmClean(plan, scripts: scripts) }
+        }
+    }
+
+    private func confirmClean(_ plan: WorktreeCleanPlan, scripts: String) {
+        let alert = NSAlert()
+        NSApp.activate(ignoringOtherApps: true)
+        guard !plan.isEmpty else {
+            worktreeCleanState = .idle
+            alert.messageText = "Nothing safe to remove"
+            alert.informativeText = Formatters.worktreeCleanSummary(plan).trimmingCharacters(in: .whitespacesAndNewlines)
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+            return
+        }
+        alert.alertStyle = .warning
+        alert.messageText = "Clean worktrees?"
+        alert.informativeText = Formatters.worktreeCleanSummary(plan)
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
+        guard alert.runModal() == .alertSecondButtonReturn else { worktreeCleanState = .idle; return }
+
+        worktreeCleanState = .busy("Cleaning worktrees…")
+        let before = SystemDisk.usage()?.available ?? 0
+        DispatchQueue.global(qos: .userInitiated).async {
+            let outcome = WorktreeCleaner.execute(plan, scripts: scripts)
+            let after = SystemDisk.usage()?.available ?? 0
+            DispatchQueue.main.async { [weak self] in
+                self?.worktreeCleanState = .idle
+                self?.refresh()
+                let done = NSAlert()
+                done.messageText = after > before
+                    ? "Freed \(Formatters.memory(after - before))"
+                    : "Cleaned"
+                var lines = ["Removed \(outcome.removed) worktree(s), pruned \(outcome.pruned), deleted \(outcome.orphansRemoved) DerivedData folder(s)."]
+                if !outcome.failures.isEmpty { lines += ["", "Not removed:"] + outcome.failures }
+                done.informativeText = lines.joined(separator: "\n")
+                done.addButton(withTitle: "OK")
+                NSApp.activate(ignoringOtherApps: true)
+                done.runModal()
+            }
+        }
     }
 
     // MARK: - Updating
