@@ -147,6 +147,16 @@ public enum Formatters {
         return "Swap \(memory(usage.used)) / \(memory(usage.total)) (\(percent)%)"
     }
 
+    /// `Disk 316 GB free of 994 GB`. Decimal gigabytes, like Finder, so the two agree.
+    public static func disk(_ usage: DiskUsage) -> String {
+        "Disk \(gigabytes(usage.available)) free of \(gigabytes(usage.total))"
+    }
+
+    private static func gigabytes(_ bytes: UInt64) -> String {
+        let value = Double(bytes) / 1_000_000_000
+        return value >= 1000 ? String(format: "%.1f TB", value / 1000) : String(format: "%.0f GB", value)
+    }
+
     /// Milliwatts as watts with one decimal: 7695 → `7.7 W`.
     public static func watts(milliwatts: Int) -> String {
         String(format: "%.1f W", Double(milliwatts) / 1000)

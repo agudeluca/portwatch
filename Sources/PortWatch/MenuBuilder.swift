@@ -24,6 +24,7 @@ struct MenuContext {
     var servers: [DevServer]
     var recent: [KnownServer]
     var swap: SwapUsage?
+    var disk: DiskUsage? = nil
     var power: PowerReading? = nil
     var tmuxAvailable: Bool
     var launchAtLogin: Bool?
@@ -67,7 +68,7 @@ enum MenuBuilder {
             menu.addItem(recentItem(context.recent, tmuxAvailable: context.tmuxAvailable, actions: actions))
         }
 
-        if context.swap != nil || context.power != nil {
+        if context.swap != nil || context.disk != nil || context.power != nil {
             menu.addItem(.separator())
         }
         if let swap = context.swap {
@@ -75,6 +76,12 @@ enum MenuBuilder {
             menu.addItem(NSMenuItem.label(
                 Formatters.swap(swap),
                 color: critical ? .systemRed : .secondaryLabelColor
+            ))
+        }
+        if let disk = context.disk {
+            menu.addItem(NSMenuItem.label(
+                Formatters.disk(disk),
+                color: disk.isLow ? .systemRed : .secondaryLabelColor
             ))
         }
         if let power = context.power {

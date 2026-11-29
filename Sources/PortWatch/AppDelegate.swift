@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             servers: servers,
             recent: store.recentlyStopped(excluding: servers),
             swap: SystemMemory.swapUsage(),
+            disk: SystemDisk.usage(),
             power: SystemPower.reading(),
             tmuxAvailable: ServerActions.tmuxPath != nil,
             launchAtLogin: launchAtLoginState(),

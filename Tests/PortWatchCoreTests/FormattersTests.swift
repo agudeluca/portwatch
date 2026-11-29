@@ -35,6 +35,28 @@ final class FormattersTests: XCTestCase {
     func testSwapWithNoAllocationDoesNotDivideByZero() {
         XCTAssertEqual(SwapUsage(total: 0, used: 0).fraction, 0)
     }
+
+    func testDiskShowsFreeAndTotalInDecimalGigabytes() {
+        let usage = DiskUsage(total: 994_662_584_320, available: 316_200_000_000)
+        XCTAssertEqual(Formatters.disk(usage), "Disk 316 GB free of 995 GB")
+        XCTAssertFalse(usage.isLow)
+    }
+
+    func testDiskSwitchesToTerabytes() {
+        let usage = DiskUsage(total: 2_000_000_000_000, available: 1_234_000_000_000)
+        XCTAssertEqual(Formatters.disk(usage), "Disk 1.2 TB free of 2.0 TB")
+    }
+
+    func testDiskBelowTenPercentFreeIsLow() {
+        XCTAssertTrue(DiskUsage(total: 1_000, available: 99).isLow)
+        XCTAssertEqual(DiskUsage(total: 0, available: 0).freeFraction, 0)
+    }
+
+    func testDiskReadsTheStartupVolume() throws {
+        let usage = try XCTUnwrap(SystemDisk.usage())
+        XCTAssertGreaterThan(usage.total, 0)
+        XCTAssertLessThanOrEqual(usage.available, usage.total)
+    }
 }
 
 extension FormattersTests {
